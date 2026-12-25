@@ -1,43 +1,71 @@
 <div id="liste-qcm">
 
   <a id="downloadAnchorElem" style="display:none"></a>
+  <div class="alert alert-danger" role="alert" v-if="errorMessage">{{errorMessage}}</div>
+  <div class="alert alert-success" role="status" v-if="successMessage">{{successMessage}}</div>
+  <div class="alert alert-info" role="status" v-if="busy">Traitement en cours…</div>
 
   <div class="my-2" v-if="mode == 'liste'">
     <label for="classe">Classe</label>
     <select name="classe" id="classe" class="form-control" v-model="selectedClasse" v-on:change="onSelectedClasseChanged()">
+      <option value="" disabled>Choisir une classe</option>
       <option v-for="classe in classes">{{classe}}</option>
     </select>
+    <div v-if="!classesLoaded" class="form-text" role="status">Chargement des classes…</div>
+    <div v-else-if="classes.length == 0" class="alert alert-warning mt-2" role="status">Aucune classe disponible.</div>
+    <div v-else-if="selectedClasse == '' && !errorMessage" class="form-text">Sélectionnez une classe pour afficher ses QCM.</div>
+    <a v-if="selectedClasse != ''" class="btn btn-link btn-sm px-0" v-bind:href="classBookmark(selectedClasse)">Lien direct vers cette classe</a>
   </div>
 
   <div class="my-2" v-if="selectedClasse != '' && mode == 'liste'">
     <h2>Liste des QCMs</h2>
+    <div class="my-2">
+      <label for="qcm-search">Rechercher par titre ou identifiant</label>
+      <input id="qcm-search" type="search" class="form-control" v-model.trim="searchTerm" v-on:input="markQcmAction('search', searchTerm)" placeholder="Titre ou numéro du QCM">
+    </div>
+    <div class="my-2">
+      <label for="qcm-sort">Trier la liste</label>
+      <select id="qcm-sort" class="form-control" v-model="sortBy" v-on:change="markQcmAction('sort', sortBy)">
+        <option value="id-asc">Identifiant croissant</option>
+        <option value="id-desc">Identifiant décroissant</option>
+        <option value="title-asc">Titre A à Z</option>
+        <option value="title-desc">Titre Z à A</option>
+      </select>
+    </div>
     <table class="table table-sm table-bordered table-striped border-dark align-middle">
-      <tr>
-        <th width="60">id</th>
-        <th>Titre</th>
-        <th width="60">NBQ</th>
-        <th width="100">&nbsp;</th>
-      </tr>
-      <tr v-if="qcms.length > 0" v-for="qcm, idx in qcms">
+      <thead>
+        <tr>
+          <th scope="col" width="60">ID</th>
+          <th scope="col">Titre</th>
+          <th scope="col" width="60">NBQ</th>
+          <th scope="col" width="170">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      <tr v-for="qcm in filteredQcms" v-bind:key="qcm.id">
         <td>{{qcm.id}}</td>
         <td>{{qcm.titre}}</td>
         <td>{{qcm.nbr_questions}}</td>
-        <td>
-          <a href="#" title="Présvisualiser" v-on:click.prevent="onPreviewClicked(idx)"><i class="fa-solid fa-pen-to-square"></i></a>
-          <a href="#" title="Editer" v-on:click.prevent="onEditClicked(idx)"><i class="fa-solid fa-pen-to-square"></i></a>
-          <a href="#" title="Dupliquer" v-on:click.prevent="onDuplicateClicked(idx)"><i class="fa-solid fa-copy"></i></a>
-          <a href="#" title="Supprimer" v-on:click.prevent="onDeleteClicked(idx)"><i class="fa-solid fa-trash-can"></i></a>
-          <a href="#" title="Exporter" v-on:click.prevent="onRawFormatClicked(idx)"><i class="fa-solid fa-file-export"></i></a>
+        <td class="qcm-list-actions">
+          <button type="button" class="btn btn-outline-secondary btn-sm" title="Prévisualiser" aria-label="Prévisualiser" v-bind:disabled="busy" v-on:click="onPreviewClicked(qcm)"><i class="fa-solid fa-eye"></i></button>
+          <button type="button" class="btn btn-outline-primary btn-sm" title="Éditer" aria-label="Éditer" v-bind:disabled="busy" v-on:click="onEditClicked(qcm)"><i class="fa-solid fa-pen-to-square"></i></button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" title="Dupliquer" aria-label="Dupliquer" v-bind:disabled="busy" v-on:click="onDuplicateClicked(qcm)"><i class="fa-solid fa-copy"></i></button>
+          <button type="button" class="btn btn-outline-danger btn-sm" title="Supprimer" aria-label="Supprimer" v-bind:disabled="busy" v-on:click="onDeleteClicked(qcm)"><i class="fa-solid fa-trash-can"></i></button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" title="Exporter" aria-label="Exporter" v-bind:disabled="busy" v-on:click="onRawFormatClicked(qcm)"><i class="fa-solid fa-file-export"></i></button>
         </td>
       </tr>
       <tr v-if="qcms.length == 0">
         <td colspan="4">Aucun QCM pour cette classe</td>
       </tr>
+      <tr v-if="qcms.length > 0 && filteredQcms.length == 0">
+        <td colspan="4">Aucun QCM ne correspond à la recherche.</td>
+      </tr>
+      </tbody>
     </table>
     <div class="my-2">
-      <button class="btn btn-primary" v-on:click="onAjouterClicked()"><i class="fa-solid fa-circle-plus"></i> Ajouter</button>
-      <button class="btn btn-primary" v-on:click="onImporterClicked()"><i class="fa-solid fa-file-import"></i> Importer</button>
-      <button class="btn btn-primary" v-on:click="onExporterToutClicked()"><i class="fa-solid fa-file-export"></i> Exporter Tout</button>
+      <button class="btn btn-primary" v-bind:disabled="busy" v-on:click="onAjouterClicked()"><i class="fa-solid fa-circle-plus"></i> Ajouter</button>
+      <button class="btn btn-primary" v-bind:disabled="busy" v-on:click="onImporterClicked()"><i class="fa-solid fa-file-import"></i> Importer</button>
+      <button class="btn btn-primary" v-bind:disabled="busy" v-on:click="onExporterToutClicked()"><i class="fa-solid fa-file-export"></i> Exporter Tout</button>
     </div>
   </div>
 
@@ -46,15 +74,15 @@
     <h2 v-if="mode == 'editQcm'">Edition d'un QCM</h2>
     <div class="my-2">
       <label for="classe">Classe</label>
-      <input type="text" id="classe" class="form-control" v-model="selectedQcm.classe">
+      <input type="text" id="classe" class="form-control" v-model="selectedQcm.classe" v-on:input="markQcmAction('edit-field', 'classe')">
     </div>
     <div class="my-2">
       <label for="titre">Titre</label>
-      <input type="text" id="titre" class="form-control" v-model="selectedQcm.titre">
+      <input type="text" id="titre" class="form-control" v-model="selectedQcm.titre" v-on:input="markQcmAction('edit-field', 'titre')">
     </div>
     <div class="my-2">
-      <label for="description">Description</label>
-      <textarea id="description" class="form-control" v-model="selectedQcm.description"></textarea>
+      <label>Description</label>
+      <qcm-rich-editor v-model="selectedQcm.description" label="Description du QCM" min-height="6rem"></qcm-rich-editor>
     </div>
     <div class="my-2 card" v-for="question, idx in selectedQcm.questions">
       <div class="card-body">
@@ -69,11 +97,11 @@
           </div>
         </div>
         <div class="my-2">
-          <label v-bind:for="'q-enonce-'+idx">Enoncé</label>
-          <textarea v-bind:id="'q-enonce-'+idx" class="form-control" cols="30" rows="3" v-model="question.enonce"></textarea>
+          <label>Énoncé</label>
+          <qcm-rich-editor v-model="question.enonce" v-bind:label="'Énoncé de la question '+(idx+1)" min-height="8rem"></qcm-rich-editor>
         </div>
         <div class="my-2">
-          <label><input type="checkbox" v-model="question.is_single"> {{question.is_single ? "Une seule réponse" : "Plusieurs réponses"}}</label>
+          <label><input type="checkbox" v-model="question.is_single" v-on:change="markQcmAction('answer-mode', idx + 1)"> {{question.is_single ? "Une seule réponse" : "Plusieurs réponses"}}</label>
         </div>
 
         <h5 class="card-title">Propositions</h5>
@@ -83,15 +111,15 @@
               <div class="row">
                 <div class="col-9">
                   <a href="#" title="Dupliquer la proposition" v-if="question.propositions.length < 10" v-on:click.prevent="onDuplicateProposition(idx, idx2)"><i class="fa-solid fa-copy"></i></a>
-                  <label v-bind:for="'prop-'+idx+'-'+idx2">Proposition {{String.fromCharCode(65+idx2)}}</label> -
-                  <label v-if="question.is_single"><input type="radio" v-bind:name="'prop'+idx" v-bind:value="String.fromCharCode(65+idx2)" v-model="question.single_answer"> {{question.single_answer == String.fromCharCode(65+idx2) ? 'Correcte' : 'Incorrecte'}}</label>
-                  <label v-if="!question.is_single"><input type="checkbox" v-bind:name="'prop'+idx+'_'+idx2" v-bind:value="String.fromCharCode(65+idx2)" v-model="question.answers"> {{question.answers.includes(String.fromCharCode(65+idx2)) ? 'Correcte' : 'Incorrecte'}}</label>
+                  <label>Proposition {{String.fromCharCode(65+idx2)}}</label> -
+                  <label v-if="question.is_single"><input type="radio" v-bind:name="'prop'+idx" v-bind:value="String.fromCharCode(65+idx2)" v-model="question.single_answer" v-on:change="markQcmAction('set-correct-answer', idx + 1, String.fromCharCode(65 + idx2))"> {{question.single_answer == String.fromCharCode(65+idx2) ? 'Correcte' : 'Incorrecte'}}</label>
+                  <label v-if="!question.is_single"><input type="checkbox" v-bind:name="'prop'+idx+'_'+idx2" v-bind:value="String.fromCharCode(65+idx2)" v-model="question.answers" v-on:change="markQcmAction('toggle-correct-answer', idx + 1, String.fromCharCode(65 + idx2))"> {{question.answers.includes(String.fromCharCode(65+idx2)) ? 'Correcte' : 'Incorrecte'}}</label>
                 </div>
                 <div class="col-3 text-end" v-if="question.propositions.length > 1">
                   <a href="#" title="Supprimer la proposition" v-on:click.prevent="onRemoveProposition(idx, idx2)"><i class="fa-solid fa-trash-can"></i></a>
                 </div>
               </div>
-              <textarea v-bind:id="'prop-'+idx+'-'+idx2" class="form-control" cols="30" rows="1" v-model="question.propositions[idx2]"></textarea>
+              <qcm-rich-editor v-model="question.propositions[idx2]" v-bind:label="'Proposition '+String.fromCharCode(65+idx2)+' de la question '+(idx+1)" min-height="3.5rem"></qcm-rich-editor>
             </div>
             <div v-if="question.propositions.length < 10" class="my-2">
               <a href="#" v-on:click.prevent="onInsertProposition(idx)"><i class="fa-solid fa-square-plus"></i> Ajouter une proposition</a>
@@ -104,12 +132,12 @@
       <button class="btn btn-secondary w-100" v-on:click="onIncrementQuestions()"><i class="fa-solid fa-circle-question"></i> Nouvelle Question</button>
     </div>
     <div class="mt-4 mb-2" v-if="mode == 'newQcm'">
-      <button class="btn btn-success" v-on:click="onApplyAjouter()"><i class="fa-solid fa-circle-plus"></i> Ajouter</button>
-      <button class="btn btn-secondary" v-on:click="onCancelAjouter()"><i class="fa-solid fa-person-running"></i> Annuler</button>
+      <button class="btn btn-success" v-bind:disabled="busy" v-on:click="onApplyAjouter()"><i class="fa-solid fa-circle-plus"></i> Ajouter</button>
+      <button class="btn btn-secondary" v-bind:disabled="busy" v-on:click="onCancelAjouter()"><i class="fa-solid fa-person-running"></i> Annuler</button>
     </div>
     <div class="mt-4 mb-2" v-if="mode == 'editQcm'">
-      <button class="btn btn-success" v-on:click="onApplyEditer()"><i class="fa-solid fa-pen-to-square"></i> Editer</button>
-      <button class="btn btn-secondary" v-on:click="onCancelEditer()"><i class="fa-solid fa-person-running"></i> Annuler</button>
+      <button class="btn btn-success" v-bind:disabled="busy" v-on:click="onApplyEditer()"><i class="fa-solid fa-pen-to-square"></i> Enregistrer</button>
+      <button class="btn btn-secondary" v-bind:disabled="busy" v-on:click="onCancelEditer()"><i class="fa-solid fa-person-running"></i> Annuler</button>
     </div>
   </div>
 
@@ -147,16 +175,16 @@
                 <label v-if="question.is_single"><input type="radio" v-bind:name="'prop'+idx" v-bind:value="String.fromCharCode(65+idx2)" v-model="question.single_answer" disabled> {{question.single_answer == String.fromCharCode(65+idx2) ? 'Correcte' : 'Incorrecte'}}</label>
                 <label v-if="!question.is_single"><input type="checkbox" v-bind:name="'prop'+idx+'_'+idx2" v-bind:value="String.fromCharCode(65+idx2)" v-model="question.answers" disabled> {{question.answers.includes(String.fromCharCode(65+idx2)) ? 'Correcte' : 'Incorrecte'}}</label>
               </div>
-              <p>{{question.propositions[idx2]}}</textarea>
+              <p>{{question.propositions[idx2]}}</p>
             </div>
           </div>
         </div>
       </div>
     </div>
     <div class="mt-4 mb-2">
-      <p>Attention : vous allez supprimer définitivement ce QCMs. Il n'y a aucun moyen de le récupérer.</p>
-      <button class="btn btn-danger" v-on:click="onApplySupprimer()"><i class="fa-solid fa-trash-can"></i> Supprimer</button>
-      <button class="btn btn-secondary" v-on:click="onCancelSupprimer()"><i class="fa-solid fa-person-running"></i> Annuler</button>
+      <p>Les réponses d’élèves ne seront jamais supprimées : un QCM ayant des réponses associées ne peut pas être supprimé.</p>
+      <button class="btn btn-danger" v-bind:disabled="busy" v-on:click="onApplySupprimer()"><i class="fa-solid fa-trash-can"></i> Supprimer</button>
+      <button class="btn btn-secondary" v-bind:disabled="busy" v-on:click="onCancelSupprimer()"><i class="fa-solid fa-person-running"></i> Annuler</button>
     </div>
   </div>
 
@@ -175,11 +203,11 @@
     </div>
     <div class="my-2">
       <label for="questions"><b>Questions</b></label>
-      <textarea id="questions" cols="30" rows="4" class="form-control" v-model="selectedQcm.questions"></textarea>
+      <textarea id="questions" cols="30" rows="4" class="form-control" v-model="selectedQcm.questions" v-on:input="markQcmAction('edit-export-json', 'questions')"></textarea>
     </div>
     <div class="my-2">
       <label for="reponses"><b>Réponses</b></label>
-      <input type="text" class="form-control" v-model="selectedQcm.reponses">
+      <input type="text" class="form-control" v-model="selectedQcm.reponses" v-on:input="markQcmAction('edit-export-json', 'answers')">
     </div>
     <div class="mt-4 mb-2">
       <button class="btn btn-primary" v-on:click="onExportRawFormat()"><i class="fa-solid fa-file-export"></i> Exporter</button>
@@ -191,10 +219,10 @@
     <h2>Importer un QCM</h2>
     <div class="my-2">
       <label for="questions"><b>Copier/Coller le texte à importer</b></label>
-      <textarea id="questions" cols="30" rows="4" class="form-control" v-model="importCan"></textarea>
+      <textarea id="questions" cols="30" rows="4" class="form-control" v-model="importCan" v-on:input="markQcmAction('edit-import-content')"></textarea>
     </div>
     <div class="mt-4 mb-2">
-      <button class="btn btn-primary" v-on:click="onContinueImport()"><i class="fa-solid fa-file-import"></i> Importer</button>
+      <button class="btn btn-primary" v-bind:disabled="busy" v-on:click="onContinueImport()"><i class="fa-solid fa-file-import"></i> Importer</button>
       <button class="btn btn-secondary" v-on:click="onCancelImport()"><i class="fa-solid fa-person-running"></i> Annuler</button>
     </div>
   </div>

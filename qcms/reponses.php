@@ -2,25 +2,25 @@
   <div class="row">
     <div class="col-3">
       <label for="classes">Classes</label>
-      <select name="classe" id="classes" class="form-control" v-model="curClasse">
+      <select name="classe" id="classes" class="form-control" v-model="curClasse" v-on:change="markResponseAction('select-class', classes[curClasse])">
         <option v-for="classe, idx in classes" v-bind:value="idx">{{classe}}</option>
       </select>
     </div>
     <div class="col-3" v-if="curClasse != -1 && qcmsTitles.length > 0">
       <label for="qcm_ids">Titre</label>
-      <select name="qcm_id" id="qcm_ids" class="form-control" v-model="curQcm">
+      <select name="qcm_id" id="qcm_ids" class="form-control" v-model="curQcm" v-on:change="markResponseAction('select-qcm', qcmsTitles[curQcm].id)">
         <option v-for="qcm, idx in qcmsTitles" v-bind:value="idx">{{qcm.titre}}</option>
       </select>
     </div>
     <div class="col-3" v-if="curDateDeb != -1">
       <label for="start-date">Date début</label>
-      <select name="start_date" id="start-date" class="form-control" v-model="curDateDeb">
+      <select name="start_date" id="start-date" class="form-control" v-model="curDateDeb" v-on:change="markResponseAction('date-start', dates[curDateDeb])">
         <option v-for="date, idx in dates" v-bind:value="idx">{{date}}</option>
       </select>
     </div>
     <div class="col-3" v-if="curDateFin != -1">
       <label for="end-date">Date finale</label>
-      <select name="end_date" id="end-date" class="form-control" v-model="curDateFin">
+      <select name="end_date" id="end-date" class="form-control" v-model="curDateFin" v-on:change="markResponseAction('date-end', dates[curDateFin])">
         <option v-for="date, idx in dates" v-bind:value="idx">{{date}}</option>
       </select>
     </div>
@@ -77,7 +77,7 @@
             {{ans.nbrCorrectAnswers}} / {{qcm.nbr_questions}} <br>
             <small>{{ans.good_answers}}-{{ans.bad_answers}}={{ans.mark}}</small>
           </td>
-          <td><a v-bind:href="'admin.php?op=reponse_eleve&ans_id=' + ans.id" target="_blank" rel="noopener noreferrer">Réponses</a></td>
+          <td><a v-bind:href="'admin.php?op=reponse_eleve&ans_id=' + ans.id + '#action/reponses/open-answer/' + ans.id" target="_blank" rel="noopener noreferrer" v-on:click="markResponseAction('open-answer', ans.id)">Réponses</a></td>
         </tr>
         <tr v-if="answers.length == 0">
           <td colspan="6">Aucune réponse à afficher.</td>

@@ -18,6 +18,7 @@ const app = new Vue({
       set: function (value) {
         this.myCurClasse = +value;
         if (this.myCurClasse >= 0 && this.myCurClasse < this.classes.length) {
+          this.markElevesAction('select-class', this.classes[this.myCurClasse]);
           this.fetchEleves(this.classes[this.myCurClasse]);
         }
       }
@@ -33,6 +34,9 @@ const app = new Vue({
     this.fetchClasses();
   },
   methods: {
+    markElevesAction: function (action) {
+      return window.markActionFragment.apply(window, ['eleves', action].concat(Array.prototype.slice.call(arguments, 1)));
+    },
     fetchClasses: function () {
       return fetch(`adminindex.php?op=classes`)
         .then(response => response.json())
@@ -57,6 +61,7 @@ const app = new Vue({
       data.append("classe", eleveObj.classe);
       data.append("nom_prenom", eleveObj.nom_prenom);
       data.append("op", op);
+      data.append("csrf_token", window.QCM_CSRF_TOKEN || "");
       return fetch(`adminindex.php`, {
         method: 'post',
         body: data,
@@ -76,6 +81,7 @@ const app = new Vue({
       const data = new FormData();
       data.append("id", eleveObj.id);
       data.append("op", "deleteEleve");
+      data.append("csrf_token", window.QCM_CSRF_TOKEN || "");
       return fetch(`adminindex.php`, {
         method: 'post',
         body: data,
@@ -93,6 +99,7 @@ const app = new Vue({
       data.append("classe", classe);
       data.append("eleves", eleves);
       data.append("op", "insertClasse");
+      data.append("csrf_token", window.QCM_CSRF_TOKEN || "");
       return fetch(`adminindex.php`, {
         method: 'post',
         body: data,
@@ -122,21 +129,27 @@ const app = new Vue({
       };
     },
     onEditEleve: function (idxEleve) {
+      this.markElevesAction('edit', this.eleves[idxEleve].id, this.eleves[idxEleve].classe);
       this.selectedEleve = this.createNewEleve(this.eleves[idxEleve]);
       this.selectedEleveIdx = idxEleve;
       this.mode = "editEleve";
     },
     onApplyEdit: function () {
+      this.markElevesAction('save-edit', this.selectedEleve.id, this.selectedEleve.classe);
       this.postEleve(this.selectedEleve, "updateEleve")
         .then(eleObj => {
           this.eleves[this.selectedEleveIdx] = eleObj;
-          this.onCancelEdit()
+          this.onCancelEdit(false)
         });
     },
-    onCancelEdit: function () {
+    onCancelEdit: function (recordAction) {
+      if (recordAction !== false) {
+        this.markElevesAction('cancel-edit', this.selectedEleve.id || '', this.selectedEleve.classe || this.currentSelectedClass);
+      }
       this.mode = 'liste';
     },
     onNewEleve: function () {
+      this.markElevesAction('new', this.currentSelectedClass);
       this.selectedEleve = this.createNewEleve({
         classe: this.currentSelectedClass
       });
@@ -144,12 +157,13 @@ const app = new Vue({
       this.mode = "newEleve";
     },
     onApplyInsert: function () {
+      this.markElevesAction('add', this.selectedEleve.classe, this.multipleEleves ? 'multiple' : 'single');
       if (!this.multipleEleves) {
         // Ajouter un seul élève
         this.postEleve(this.selectedEleve, "insertEleve")
           .then(eleObj => {
             this.eleves.push(eleObj);
-            this.onCancelEdit()
+            this.onCancelEdit(false)
           });
       } else {
         const eleves = this.listeNomsEleves.split("\n");
@@ -165,38 +179,45 @@ const app = new Vue({
           if (Array.isArray(obj)) {
             obj.forEach(eleve => this.eleves.push(eleve));
           }
-          this.onCancelEdit()
+          this.onCancelEdit(false)
         });
       }
     },
     onDeleteEleve: function (idxEleve) {
+      this.markElevesAction('request-delete', this.eleves[idxEleve].id, this.eleves[idxEleve].classe);
       this.selectedEleve = this.eleves[idxEleve];
       this.selectedEleveIdx = idxEleve;
       this.mode = "deleteEleve";
     },
     onApplyDelete: function () {
+      this.markElevesAction('confirm-delete', this.selectedEleve.id, this.selectedEleve.classe);
       if (!confirm("Ceci est un dernier avertissement. Voulez-vous supprimer définitivement cet élève ?")) {
         return;
       }
       this.removeEleve(this.selectedEleve)
         .then(id => {
           this.eleves.splice(this.selectedEleveIdx, 1);
-          this.onCancelEdit()
+          this.onCancelEdit(false)
         });
     },
     onNewClasse: function () {
+      this.markElevesAction('new-class', this.currentSelectedClass);
       this.selectedClasse = this.currentSelectedClass;
       this.selectedEleves = "";
       this.mode = 'newClasse';
     },
     onApplyInsertClasse: function () {
+      this.markElevesAction('add-class', this.selectedClasse);
       this.insertClasse(this.selectedClasse, this.selectedEleves)
         .then(elevesArr => {
           elevesArr.forEach(eleve => this.eleves.push(eleve));
-          this.onCancelInsertClasse();
+          this.onCancelInsertClasse(false);
         });
     },
-    onCancelInsertClasse: function () {
+    onCancelInsertClasse: function (recordAction) {
+      if (recordAction !== false) {
+        this.markElevesAction('cancel-new-class', this.selectedClasse);
+      }
       this.mode = 'liste';
     }
   }

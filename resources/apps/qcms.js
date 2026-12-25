@@ -1,36 +1,297 @@
+function sanitizeQcmHtmlClient(html) {
+  const parsed = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  const allowedTags = new Set(['a', 'b', 'blockquote', 'br', 'code', 'del', 'div', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'li', 'ol', 'p', 'pre', 's', 'span', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul']);
+  const blockedTags = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'template', 'noscript']);
+
+  function safeLink(href) {
+    if (!href || /[\u0000-\u0020\u007f]/.test(href)) {
+      return false;
+    }
+    if (/^(https?:\/\/|mailto:)/i.test(href)) {
+      try {
+        return ['http:', 'https:', 'mailto:'].includes(new URL(href, window.location.href).protocol);
+      } catch (error) {
+        return false;
+      }
+    }
+    return href.startsWith('#') || href.startsWith('?') || (href.startsWith('/') && !href.startsWith('//'));
+  }
+
+  function cleanChildren(parent) {
+    Array.from(parent.childNodes).forEach(node => {
+      if (node.nodeType === Node.COMMENT_NODE) {
+        node.remove();
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+        return;
+      }
+      const tag = node.tagName.toLowerCase();
+      if (blockedTags.has(tag)) {
+        node.remove();
+        return;
+      }
+      cleanChildren(node);
+      if (!allowedTags.has(tag)) {
+        while (node.firstChild) {
+          node.parentNode.insertBefore(node.firstChild, node);
+        }
+        node.remove();
+        return;
+      }
+      Array.from(node.attributes).forEach(attribute => {
+        const name = attribute.name.toLowerCase();
+        const keepHref = tag === 'a' && name === 'href' && safeLink(attribute.value);
+        const keepTitle = tag === 'a' && name === 'title';
+        const keepClass = ['code', 'pre', 'span'].includes(tag) && name === 'class' && /^[a-zA-Z0-9 _-]{1,80}$/.test(attribute.value);
+        const keepTarget = tag === 'a' && name === 'target' && attribute.value === '_blank';
+        if (!keepHref && !keepTitle && !keepClass && !keepTarget) {
+          node.removeAttribute(attribute.name);
+        }
+      });
+      if (tag === 'a' && node.getAttribute('target') === '_blank') {
+        node.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
+  }
+
+  cleanChildren(parsed.body);
+  return parsed.body.innerHTML;
+}
+
+Vue.component('qcm-rich-editor', {
+  props: {
+    value: { type: String, default: '' },
+    label: { type: String, default: 'Contenu' },
+    minHeight: { type: String, default: '6rem' }
+  },
+  data: function () {
+    return { sourceMode: false };
+  },
+  template: `
+    <div class="qcm-rich-editor">
+      <div class="qcm-rich-editor-toolbar d-flex flex-wrap gap-1" role="toolbar" :aria-label="'Mise en forme de '+label">
+        <button type="button" class="btn btn-outline-secondary btn-sm" title="Gras" aria-label="Gras" @mousedown.prevent @click.prevent="format('bold')"><i class="fa-solid fa-bold"></i></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" title="Italique" aria-label="Italique" @mousedown.prevent @click.prevent="format('italic')"><i class="fa-solid fa-italic"></i></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" title="Liste à puces" aria-label="Liste à puces" @mousedown.prevent @click.prevent="format('insertUnorderedList')"><i class="fa-solid fa-list-ul"></i></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" title="Bloc de code" aria-label="Bloc de code" @mousedown.prevent @click.prevent="format('formatBlock', 'pre')"><i class="fa-solid fa-code"></i></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" :aria-pressed="sourceMode" @mousedown.prevent @click.prevent="toggleSourceMode()">{{sourceMode ? 'Mode visuel' : 'HTML'}}</button>
+      </div>
+      <div ref="visualEditor" class="form-control qcm-rich-editor-content" contenteditable="true" role="textbox" aria-multiline="true" :aria-label="label" :style="{ minHeight: minHeight }" v-show="!sourceMode" @input="updateValue" @paste.prevent="pasteText" @drop.prevent></div>
+      <textarea class="form-control qcm-rich-editor-source font-monospace" :aria-label="label+' (HTML)'" :style="{ minHeight: minHeight }" v-show="sourceMode" :value="value" @input="updateValue"></textarea>
+      <small class="text-muted d-block mt-1">Les modifications seront enregistrées avec le QCM.</small>
+    </div>
+  `,
+  mounted: function () {
+    this.setVisualContent();
+  },
+  watch: {
+    value: function (value) {
+      const editor = this.$refs.visualEditor;
+      const cleanValue = sanitizeQcmHtmlClient(value);
+      if (editor && document.activeElement !== editor && editor.innerHTML !== cleanValue) {
+        editor.innerHTML = cleanValue;
+      }
+      if (cleanValue !== (value || '')) {
+        this.$emit('input', cleanValue);
+      }
+    },
+    sourceMode: function (sourceMode) {
+      if (!sourceMode) {
+        this.setVisualContent();
+      }
+    }
+  },
+  methods: {
+    setVisualContent: function () {
+      const cleanValue = sanitizeQcmHtmlClient(this.value);
+      this.$refs.visualEditor.innerHTML = cleanValue;
+      if (cleanValue !== (this.value || '')) {
+        this.$emit('input', cleanValue);
+      }
+    },
+    updateValue: function (event) {
+      const value = event.target === this.$refs.visualEditor ? event.target.innerHTML : event.target.value;
+      window.markActionFragment('qcms-editor', 'input', this.label);
+      this.$emit('input', value);
+    },
+    pasteText: function (event) {
+      window.markActionFragment('qcms-editor', 'paste', this.label);
+      const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+      document.execCommand('insertText', false, text);
+      this.$emit('input', this.$refs.visualEditor.innerHTML);
+    },
+    format: function (command, value) {
+      window.markActionFragment('qcms-editor', 'format', this.label, command, value || '');
+      const editor = this.$refs.visualEditor;
+      editor.focus();
+      document.execCommand(command, false, value || null);
+      this.$emit('input', editor.innerHTML);
+    },
+    toggleSourceMode: function () {
+      window.markActionFragment('qcms-editor', 'toggle-source', this.label, !this.sourceMode);
+      this.sourceMode = !this.sourceMode;
+    }
+  }
+});
+
 const app = new Vue({
   el: '#liste-qcm',
   data: {
     classes: [],
+    classesLoaded: false,
     selectedClasse: '',
     qcms: [],
     mode: 'liste',
     selectedQcm: {},
     selectedQcmIndex: -1,
-    importCan: ""
+    importCan: "",
+    searchTerm: '',
+    sortBy: 'id-asc',
+    errorMessage: '',
+    successMessage: '',
+    busy: false,
+    editSnapshot: ''
+  },
+  computed: {
+    filteredQcms: function () {
+      const search = this.searchTerm.trim().toLocaleLowerCase();
+      const filtered = search === '' ? this.qcms.slice() : this.qcms.filter(qcm => String(qcm.id).includes(search) || String(qcm.titre || '').toLocaleLowerCase().includes(search));
+      return filtered.sort((left, right) => {
+        if (this.sortBy.startsWith('title')) {
+          const compare = String(left.titre || '').localeCompare(String(right.titre || ''), 'fr', { sensitivity: 'base' });
+          return this.sortBy === 'title-desc' ? -compare : compare;
+        }
+        const compare = Number(left.id) - Number(right.id);
+        return this.sortBy === 'id-desc' ? -compare : compare;
+      });
+    }
   },
   mounted: function () {
-    this.fetchClasses();
+    this.beforeUnloadHandler = event => {
+      if (this.isEditing() && this.hasUnsavedChanges()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', this.beforeUnloadHandler);
+    this.hashChangeHandler = () => {
+      if (this.classesLoaded) {
+        this.applyLocationHash();
+      }
+    };
+    window.addEventListener('hashchange', this.hashChangeHandler);
+    this.fetchClasses()
+      .then(() => {
+        this.classesLoaded = true;
+        this.applyLocationHash();
+      })
+      .catch(error => this.showError(error));
+  },
+  beforeDestroy: function () {
+    window.removeEventListener('beforeunload', this.beforeUnloadHandler);
+    window.removeEventListener('hashchange', this.hashChangeHandler);
   },
   methods: {
+    readResponse: function (response) {
+      return response.json().then(data => {
+        if (!response.ok || !data.isok) {
+          throw new Error(data.error || 'La requête a échoué.');
+        }
+        return data;
+      });
+    },
+    postForm: function (formData) {
+      formData.append('csrf_token', window.QCM_CSRF_TOKEN || '');
+      return fetch('adminindex.php', { method: 'post', body: formData }).then(this.readResponse);
+    },
+    showError: function (error) {
+      this.errorMessage = error && error.message ? error.message : 'Une erreur inattendue est survenue.';
+      this.successMessage = '';
+    },
+    isEditing: function () {
+      return this.mode === 'newQcm' || this.mode === 'editQcm';
+    },
+    hasUnsavedChanges: function () {
+      return this.mode === 'newQcm' || (this.mode === 'editQcm' && JSON.stringify(this.selectedQcm) !== this.editSnapshot);
+    },
+    setEditSnapshot: function () {
+      this.editSnapshot = JSON.stringify(this.selectedQcm);
+    },
+    confirmDiscard: function () {
+      return !this.hasUnsavedChanges() || confirm('Des modifications ne sont pas enregistrées. Les abandonner ?');
+    },
+    markQcmAction: function (action) {
+      const context = Array.prototype.slice.call(arguments, 1);
+      context.push(this.selectedClasse || '');
+      return window.markActionFragment.apply(window, ['qcms', action].concat(context));
+    },
     fetchClasses: function () {
       return fetch(`adminindex.php?op=classes`)
-        .then(response => response.json())
+        .then(this.readResponse)
         .then(data => {
-          if (data['isok']) {
-            this.classes = data['classes'];
-          }
+          this.classes = data.classes;
         });
     },
+    classBookmark: function (classe) {
+      return window.location.pathname + window.location.search + '#classe_' + encodeURIComponent(classe);
+    },
+    classFromLocationHash: function () {
+      const prefix = '#classe_';
+      try {
+        if (window.location.hash.startsWith(prefix)) {
+          return decodeURIComponent(window.location.hash.substring(prefix.length));
+        }
+        const actionParts = window.location.hash.substring(1).split('/');
+        if (actionParts[0] === 'action' && actionParts[1] === 'qcms' && actionParts.length > 3) {
+          return decodeURIComponent(actionParts[actionParts.length - 1]);
+        }
+        return '';
+      } catch (error) {
+        return null;
+      }
+    },
+    updateLocationHash: function (classe) {
+      const hash = '#classe_' + encodeURIComponent(classe);
+      if (window.location.hash !== hash) {
+        window.location.hash = hash;
+      }
+    },
+    applyLocationHash: function () {
+      if (!this.classesLoaded) {
+        return;
+      }
+      const classe = this.classFromLocationHash();
+      const nextClasse = classe && this.classes.includes(classe) ? classe : '';
+      const isClassBookmark = window.location.hash.startsWith('#classe_');
+      const isQcmAction = window.location.hash.startsWith('#action/qcms/');
+      if (nextClasse !== this.selectedClasse && this.isEditing() && !this.confirmDiscard()) {
+        const currentUrl = this.selectedClasse ? this.classBookmark(this.selectedClasse) : window.location.pathname + window.location.search;
+        window.history.replaceState(null, '', currentUrl);
+        return;
+      }
+      if (nextClasse) {
+        if (this.selectedClasse !== nextClasse) {
+          this.mode = 'liste';
+          this.selectedClasse = nextClasse;
+          this.searchTerm = '';
+          this.errorMessage = '';
+          this.fetchQcmbyClasse(nextClasse).catch(error => this.showError(error));
+        }
+        return;
+      }
+      this.mode = 'liste';
+      this.selectedClasse = '';
+      this.qcms = [];
+      this.errorMessage = isClassBookmark || (isQcmAction && classe) ? 'Le signet indique une classe inconnue. Sélectionnez une classe valide.' : '';
+    },
     fetchQcmbyClasse: function (classe) {
-      return fetch(`adminindex.php?op=qcms&classe=${classe}`)
-        .then(response => response.json())
+      return fetch(`adminindex.php?op=qcms&classe=${encodeURIComponent(classe)}`)
+        .then(this.readResponse)
         .then(data => {
-          if (data['isok']) {
-            this.qcms = data['qcms'];
-            console.log(this.qcms);
-            this.qcms.forEach(qcm => this.prepareQcm(qcm));
-          }
+          this.qcms = data.qcms;
+          this.qcms.forEach(qcm => this.prepareQcm(qcm));
+          this.errorMessage = '';
         });
     },
     /**
@@ -70,43 +331,29 @@ const app = new Vue({
       data.append("questions", qcmDocument.questions);
       data.append("reponses", qcmDocument.reponses);
       data.append("op", op);
-      return fetch(`adminindex.php`, {
-        method: 'post',
-        body: data,
-      })
-        .then(response => response.json())
-        .then(data => {
-          if (data['isok']) {
-            if (op == 'insertQcm') {
-              qcmDocument.id = data.id;
-            }
-            return qcmDocument;
-          }
-          return null;
-        });
+      return this.postForm(data).then(result => {
+        if (op === 'insertQcm') {
+          qcmDocument.id = result.id;
+        }
+        return qcmDocument;
+      });
     },
     removeQcm: function (qcmDocument) {
       const data = new FormData();
       data.append("id", qcmDocument.id);
       data.append("op", "deleteQcm");
-      return fetch(`adminindex.php`, {
-        method: 'post',
-        body: data,
-      })
-        .then(response => response.json())
-        .then(data => {
-          if (data['isok']) {
-            return qcmDocument.id;
-          }
-          return -1;
-        });
+      return this.postForm(data).then(() => qcmDocument.id);
     },
     /**
      * Prepare QCM object to be ready for viewing in the Form
      * @param {Object} qcm 
      */
     prepareQcm: function (qcm) {
-      qcm.questions = JSON.parse(qcm.questions);
+      qcm.questions = typeof qcm.questions === 'string' ? JSON.parse(qcm.questions) : qcm.questions;
+      if (typeof qcm.reponses !== 'string') {
+        qcm.reponses = qcm.reponses || [];
+        return qcm;
+      }
       qcm.reponses = this.splitAnswers(qcm.reponses);
       qcm.reponses.forEach((rep, idx) => {
         let i = 0, numQ = '';
@@ -127,6 +374,7 @@ const app = new Vue({
           qcm.questions[numQ]['answers'].push(rep[i]);
         }
       });
+      return qcm;
     },
     /**
      * Creates an object ready to POST from the object created in the form
@@ -148,7 +396,7 @@ const app = new Vue({
           };
         })),
         "reponses": rawObject.questions
-          .reduce((pv, question, idx) => pv + ((question.is_single) ? ((idx + 1) + question.single_answer) : (question.answers.reduce((pv, cv) => pv + (idx + 1) + cv, ""))), "")
+          .reduce((pv, question, idx) => pv + ((question.is_single) ? ((idx + 1) + (question.single_answer || '')) : ((question.answers || []).reduce((value, answer) => value + (idx + 1) + answer, ""))), "")
       };
       return doc;
     },
@@ -189,6 +437,45 @@ const app = new Vue({
       };
       return newQcm;
     },
+    validateQcmForm: function (qcm) {
+      qcm = qcm || this.selectedQcm;
+      const htmlText = value => {
+        const container = document.createElement('div');
+        container.innerHTML = value || '';
+        return container.textContent.trim();
+      };
+      if (!qcm.classe || qcm.classe.trim().length > 16 || !qcm.titre || !qcm.titre.trim() || qcm.titre.trim().length > 255) {
+        throw new Error('La classe (16 caractères maximum) et le titre (255 caractères maximum) sont obligatoires.');
+      }
+      if ((qcm.description || '').length > 1024) {
+        throw new Error('La description dépasse 1024 caractères.');
+      }
+      if (!Array.isArray(qcm.questions) || qcm.questions.length < 1 || qcm.questions.length > 50) {
+        throw new Error('Un QCM doit contenir de 1 à 50 questions.');
+      }
+      qcm.questions.forEach((question, index) => {
+        if (!htmlText(question.enonce) || question.enonce.length > 10000) {
+          throw new Error(`L’énoncé de la question ${index + 1} est vide ou trop long.`);
+        }
+        if (!Array.isArray(question.propositions) || question.propositions.length < 2 || question.propositions.length > 10) {
+          throw new Error(`La question ${index + 1} doit avoir de 2 à 10 propositions.`);
+        }
+        question.propositions.forEach((proposal, proposalIndex) => {
+          if (!htmlText(proposal) || proposal.length > 5000) {
+            throw new Error(`La proposition ${String.fromCharCode(65 + proposalIndex)} de la question ${index + 1} est vide ou trop longue.`);
+          }
+        });
+        const answers = question.is_single ? [question.single_answer] : (question.answers || []);
+        const availableLetters = question.propositions.map((proposal, proposalIndex) => String.fromCharCode(65 + proposalIndex));
+        if (!Array.isArray(answers) || answers.length < 1 || (question.is_single && answers.length !== 1)
+          || answers.some((answer, answerIndex) => !availableLetters.includes(answer) || answers.indexOf(answer) !== answerIndex)) {
+          throw new Error(`Sélectionnez un corrigé cohérent pour la question ${index + 1}.`);
+        }
+      });
+      qcm.classe = qcm.classe.trim();
+      qcm.titre = qcm.titre.trim();
+      qcm.nbr_questions = qcm.questions.length;
+    },
     /**
      * Creates a copy of the question to show in the Form
      * @param {Object} obj 
@@ -205,95 +492,150 @@ const app = new Vue({
       return newQ;
     },
     onSelectedClasseChanged: function () {
-      this.fetchQcmbyClasse(this.selectedClasse);
+      this.selectClasse(this.selectedClasse);
+    },
+    selectClasse: function (classe) {
+      if (!this.classes.includes(classe)) {
+        return;
+      }
+      this.markQcmAction('select-class', classe);
+      this.selectedClasse = classe;
+      this.searchTerm = '';
+      this.errorMessage = '';
+      this.updateLocationHash(classe);
+      this.fetchQcmbyClasse(classe).catch(error => this.showError(error));
     },
     onAjouterClicked: function () {
+      this.markQcmAction('add');
+      this.errorMessage = '';
+      this.successMessage = '';
       this.mode = "newQcm";
       this.selectedQcmIndex = -1;
       this.selectedQcm = this.createNewQcm({
         classe: this.selectedClasse
       });
-      //this.selectedQcm = this.createMockupQcm();
+      this.setEditSnapshot();
     },
     onCancelAjouter: function () {
+      if (!this.confirmDiscard()) {
+        return;
+      }
+      this.markQcmAction(this.mode === 'preview' ? 'close-preview' : 'cancel-add', this.mode === 'preview' ? this.selectedQcm.id : '');
       this.mode = "liste";
     },
     onApplyAjouter: function () {
-      const newDoc = this.createQcmDocument(this.selectedQcm);
-      this.postQcm(newDoc, "insertQcm")
-        .then(qcmDocument => {
-          this.selectedQcm.id = qcmDocument.id;
-          this.qcms.push(this.selectedQcm);
-          this.onCancelAjouter();
-        });
+      this.markQcmAction('save-new');
+      try {
+        this.validateQcmForm();
+        const newDoc = this.createQcmDocument(this.selectedQcm);
+        this.busy = true;
+        this.errorMessage = '';
+        this.postQcm(newDoc, 'insertQcm').then(qcmDocument => {
+          if (!this.classes.includes(qcmDocument.classe)) {
+            this.classes.push(qcmDocument.classe);
+          }
+          this.selectedClasse = qcmDocument.classe;
+          this.markQcmAction('save-new', qcmDocument.id);
+          return this.fetchQcmbyClasse(this.selectedClasse);
+        }).then(() => {
+          this.mode = 'liste';
+          this.successMessage = 'Le QCM a été ajouté.';
+        }).catch(error => this.showError(error)).finally(() => { this.busy = false; });
+      } catch (error) {
+        this.showError(error);
+      }
     },
-    onEditClicked: function (idx) {
+    onEditClicked: function (qcm) {
+      this.markQcmAction('edit', qcm.id);
+      this.errorMessage = '';
+      this.successMessage = '';
       this.mode = "editQcm";
-      this.selectedQcmIndex = idx;
-      this.selectedQcm = this.createNewQcm(this.qcms[idx]);
+      this.selectedQcmIndex = this.qcms.indexOf(qcm);
+      this.selectedQcm = this.createNewQcm(qcm);
+      this.setEditSnapshot();
     },
     onCancelEditer: function () {
+      if (!this.confirmDiscard()) {
+        return;
+      }
+      this.markQcmAction('cancel-edit', this.selectedQcm.id);
       this.mode = 'liste';
     },
     onApplyEditer: function () {
-      const oldDoc = this.qcms[this.selectedQcmIndex];
-      const newDoc = this.createQcmDocument(this.selectedQcm);
-      this.postQcm(newDoc, "updateQcm")
-        .then(qcmDocument => {
-          if (oldDoc.classe != this.selectedQcm.classe) {
-            if (!this.classes.includes(this.selectedQcm.classe)) {
-              this.classes.push(this.selectedQcm.classe);
-            }
-            this.selectedClasse = this.selectedQcm.classe;
-            this.fetchQcmbyClasse(this.selectedClasse);
-          } else {
-            this.qcms[this.selectedQcmIndex] = this.selectedQcm;
+      this.markQcmAction('save-edit', this.selectedQcm.id);
+      try {
+        this.validateQcmForm();
+        const oldClass = this.qcms[this.selectedQcmIndex].classe;
+        const newDoc = this.createQcmDocument(this.selectedQcm);
+        this.busy = true;
+        this.errorMessage = '';
+        this.postQcm(newDoc, 'updateQcm').then(qcmDocument => {
+          if (!this.classes.includes(qcmDocument.classe)) {
+            this.classes.push(qcmDocument.classe);
           }
-          this.onCancelEditer();
-        })
+          if (oldClass !== qcmDocument.classe) {
+            this.selectedClasse = qcmDocument.classe;
+            this.markQcmAction('save-edit', qcmDocument.id);
+          }
+          return this.fetchQcmbyClasse(this.selectedClasse);
+        }).then(() => {
+          this.mode = 'liste';
+          this.successMessage = 'Les modifications ont été enregistrées.';
+        }).catch(error => this.showError(error)).finally(() => { this.busy = false; });
+      } catch (error) {
+        this.showError(error);
+      }
     },
-    onDeleteClicked: function (idx) {
+    onDeleteClicked: function (qcm) {
+      this.markQcmAction('request-delete', qcm.id);
+      this.errorMessage = '';
       this.mode = 'deleteQcm';
-      this.selectedQcmIndex = idx;
-      this.selectedQcm = this.createNewQcm(this.qcms[idx]);
+      this.selectedQcmIndex = this.qcms.indexOf(qcm);
+      this.selectedQcm = this.createNewQcm(qcm);
     },
     onApplySupprimer: function () {
+      this.markQcmAction('confirm-delete', this.selectedQcm.id);
       if (!confirm("Ceci est un dernier avertissement. Voulez-vous vraiment supprimer ce QCM ?")) {
         return;
       }
+      this.busy = true;
+      this.errorMessage = '';
       this.removeQcm(this.selectedQcm)
         .then(id => {
-          if (id != -1) {
-            this.qcms.splice(this.selectedQcmIndex, 1);
-          }
-          this.onCancelSupprimer();
-        })
+          this.qcms.splice(this.selectedQcmIndex, 1);
+          this.mode = 'liste';
+          this.successMessage = 'Le QCM a été supprimé.';
+        }).catch(error => this.showError(error)).finally(() => { this.busy = false; });
     },
     onCancelSupprimer: function () {
+      this.markQcmAction('cancel-delete', this.selectedQcm.id);
       this.mode = 'liste';
     },
-    onDuplicateClicked: function (idx) {
-      this.selectedQcmIndex = idx;
-      this.selectedQcm = this.createNewQcm(this.qcms[idx]);
+    onDuplicateClicked: function (qcm) {
+      this.markQcmAction('duplicate', qcm.id);
+      this.errorMessage = '';
+      this.successMessage = '';
+      this.selectedQcmIndex = -1;
+      this.selectedQcm = this.createNewQcm(qcm);
       this.selectedQcm.id = -1;
-      const newDoc = this.createQcmDocument(this.selectedQcm);
-      this.postQcm(newDoc, "insertQcm")
-        .then(qcmDocument => {
-          this.selectedQcm.id = qcmDocument.id;
-          this.qcms.push(this.selectedQcm);
-        });
+      this.selectedQcm.titre = `${this.selectedQcm.titre} (copie)`;
+      this.mode = 'newQcm';
+      this.setEditSnapshot();
     },
-    onRawFormatClicked: function (idx) {
+    onRawFormatClicked: function (qcm) {
+      this.markQcmAction('open-export-format', qcm.id);
       this.mode = "rawFormat";
-      this.selectedQcm = this.createNewQcm(this.qcms[idx]);
+      this.selectedQcm = this.createNewQcm(qcm);
       this.selectedQcm.id = -1;
       const newDoc = this.createQcmDocument(this.selectedQcm);
       this.selectedQcm = newDoc;
     },
     onCancelRawFormat: function () {
+      this.markQcmAction('cancel-export-format', this.selectedQcm.id);
       this.mode = "liste";
     },
     onExportRawFormat: function () {
+      this.markQcmAction('export-one', this.selectedQcm.id);
       var dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.selectedQcm));
       var dlAnchorElem = document.getElementById('downloadAnchorElem');
       const date = new Date().toISOString()
@@ -305,44 +647,69 @@ const app = new Vue({
       dlAnchorElem.click();
     },
     onImporterClicked: function () {
+      this.markQcmAction('open-import');
       this.mode = 'import';
     },
     onContinueImport: function () {
+      this.markQcmAction('import');
       try {
-        const qcm = JSON.parse(this.importCan);
-        if (!Array.isArray(qcm)) {
-          this.verifyAndSanitizeQcm(qcm);
-          this.prepareQcm(qcm);
-          this.selectedQcm = qcm;
+        if (!this.importCan.trim() || this.importCan.length > 2097152) {
+          throw new Error('Le contenu importé est vide ou dépasse 2 Mo.');
+        }
+        const imported = JSON.parse(this.importCan);
+        const isBatch = Array.isArray(imported);
+        const inputs = isBatch ? imported : [imported];
+        if (inputs.length < 1 || inputs.length > 100) {
+          throw new Error('Importez de 1 à 100 QCM à la fois.');
+        }
+        const qcms = inputs.map(item => {
+          this.verifyAndSanitizeQcm(item);
+          const prepared = JSON.parse(JSON.stringify(item));
+          this.prepareQcm(prepared);
+          return prepared;
+        });
+        if (!isBatch) {
+          this.selectedQcm = this.createNewQcm(qcms[0]);
+          this.selectedQcm.id = -1;
           this.mode = "newQcm";
           this.selectedQcmIndex = -1;
+          this.setEditSnapshot();
         } else {
-          qcm.forEach(qcmItem => {
-            this.verifyAndSanitizeQcm(qcmItem);
+          const documents = qcms.map(qcm => {
+            const draft = this.createNewQcm(qcm);
+            draft.id = -1;
+            this.validateQcmForm(draft);
+            return this.createQcmDocument(draft);
           });
-          const promiseArr = [];
-          qcm.forEach((qcmItem, idx) => {
-            qcmItem.id = -1;
-            const newDoc = this.createQcmDocument(qcmItem);
-            promiseArr.push(
-              this.postQcm(newDoc, "insertQcm")
-                .then(qcmDocument => {
-                  qcmItem.id = qcmDocument.id;
-                  this.qcms.push(qcmItem);
-                })
-            );
-          });
-          Promise.all(promiseArr).then(() => this.onCancelAjouter());
+          const data = new FormData();
+          data.append('op', 'insertQcms');
+          data.append('qcms', JSON.stringify(documents));
+          this.busy = true;
+          this.errorMessage = '';
+          this.postForm(data).then(result => {
+            documents.forEach((document, index) => {
+              if (!this.classes.includes(document.classe)) {
+                this.classes.push(document.classe);
+              }
+            });
+            return this.fetchQcmbyClasse(this.selectedClasse).then(() => {
+              this.mode = 'liste';
+              this.importCan = '';
+              this.successMessage = `${result.ids.length} QCM importé(s) en une seule opération.`;
+            });
+          }).catch(error => this.showError(error)).finally(() => { this.busy = false; });
         }
       }
-      catch (e) {
-        alert("Ne peut pas importer le QCM :\n" + e.toString());
+      catch (error) {
+        this.showError(error);
       }
     },
     onCancelImport: function () {
+      this.markQcmAction('cancel-import');
       this.mode = 'liste';
     },
     onExporterToutClicked: function () {
+      this.markQcmAction('export-all');
       var dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.qcms));
       var dlAnchorElem = document.getElementById('downloadAnchorElem');
       const date = new Date().toISOString()
@@ -353,20 +720,29 @@ const app = new Vue({
       dlAnchorElem.setAttribute("download", `all-${this.selectedClasse}-qcm-${date}.json`);
       dlAnchorElem.click();
     },
-    onPreviewClicked: function (idx) {
+    onPreviewClicked: function (qcm) {
+      this.markQcmAction('preview', qcm.id);
       this.mode = 'preview';
-      this.selectedQcm = this.createNewQcm(this.qcms[idx]);
+      this.selectedQcm = this.createNewQcm(qcm);
       this.$nextTick(() => {
         document.querySelectorAll(".card pre").forEach(pre => hljs.highlightBlock(pre));
       });
     },
     verifyAndSanitizeQcm: function (qcm) {
       const fields = ["id", "classe", "titre", "description", "questions", "reponses", "nbr_questions"];
+      if (!qcm || typeof qcm !== 'object' || Array.isArray(qcm)) {
+        throw new Error('Le document importé doit être un objet QCM.');
+      }
       fields.forEach(field => {
         if (qcm[field] == null) {
           throw new Error(`${field} est introuvable, structure incorrecte.`);
         }
       });
+      if (typeof qcm.classe !== 'string' || typeof qcm.titre !== 'string' || typeof qcm.description !== 'string'
+        || (!Array.isArray(qcm.questions) && typeof qcm.questions !== 'string')
+        || (!Array.isArray(qcm.reponses) && typeof qcm.reponses !== 'string')) {
+        throw new Error('Le document importé contient des champs de type incorrect.');
+      }
       Object.keys(qcm).forEach(key => {
         if (!fields.includes(key)) {
           delete qcm[key];
@@ -374,6 +750,7 @@ const app = new Vue({
       });
     },
     onIncrementQuestions: function () {
+      this.markQcmAction('add-question', this.selectedQcm.nbr_questions + 1);
       const newCount = this.selectedQcm.nbr_questions + 1;
       if (newCount >= 0 && newCount < 50) {
         this.selectedQcm.nbr_questions = newCount;
@@ -381,6 +758,7 @@ const app = new Vue({
       }
     },
     onRemoveQuestion: function (idx) {
+      this.markQcmAction('remove-question', idx + 1);
       if (!confirm("Voulez-vous supprimer cette question ?")) {
         return;
       }
@@ -389,6 +767,7 @@ const app = new Vue({
       this.$forceUpdate();
     },
     onInsertQuestion: function (idx) {
+      this.markQcmAction('insert-question', idx + 1);
       const newCount = this.selectedQcm.nbr_questions + 1;
       if (newCount >= 0 && newCount < 50) {
         this.selectedQcm.nbr_questions = newCount;
@@ -396,6 +775,7 @@ const app = new Vue({
       }
     },
     onDuplicateQuestion: function (idx) {
+      this.markQcmAction('duplicate-question', idx + 1);
       const newCount = this.selectedQcm.nbr_questions + 1;
       if (newCount >= 0 && newCount < 50) {
         this.selectedQcm.nbr_questions = newCount;
@@ -403,12 +783,14 @@ const app = new Vue({
       }
     },
     onInsertProposition: function (idx) {
+      this.markQcmAction('add-proposition', idx + 1, this.selectedQcm.questions[idx].propositions.length + 1);
       const newCount = this.selectedQcm.questions[idx].propositions.length + 1;
       if (newCount <= 10) {
         this.selectedQcm.questions[idx].propositions.push("");
       }
     },
     onDuplicateProposition: function (idx, idx2) {
+      this.markQcmAction('duplicate-proposition', idx + 1, idx2 + 1);
       const propositions = this.selectedQcm.questions[idx].propositions;
       const newCount = propositions.length + 1;
       if (newCount <= 10) {
@@ -416,6 +798,7 @@ const app = new Vue({
       }
     },
     onRemoveProposition: function (idx, idx2) {
+      this.markQcmAction('remove-proposition', idx + 1, idx2 + 1);
       if (!confirm("Voulez-vous supprimer cette proposition ?")) {
         return;
       }

@@ -31,7 +31,10 @@ session_start();
         if ($_SERVER['REMOTE_ADDR'] != "127.0.0.1") {
             echo "Non autorisé!";
         } else {
-            require_once 'filterrequire.php';
+            require_once 'db/eleves.php';
+            require_once 'db/qcms.php';
+            require_once 'db/answers.php';
+            require_once 'require_reponses.php';
         }
         ?>
     </main>

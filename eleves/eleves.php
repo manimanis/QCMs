@@ -30,8 +30,8 @@
           <td>{{eleve.id}}</td>
           <td>{{eleve.nom_prenom}}</td>
           <td>
-            <a href="#" v-on:click="onEditEleve(idxEleve)"><i class="fa-solid fa-pen-to-square"></i></a>
-            <a href="#" v-on:click="onDeleteEleve(idxEleve)"><i class="fa-solid fa-trash-can"></i></a>
+            <a href="#" v-on:click.prevent="onEditEleve(idxEleve)"><i class="fa-solid fa-pen-to-square"></i></a>
+            <a href="#" v-on:click.prevent="onDeleteEleve(idxEleve)"><i class="fa-solid fa-trash-can"></i></a>
           </td>
         </tr>
         <tr v-if="eleves.length == 0">
@@ -46,16 +46,16 @@
 
   <div class="my-2" v-if="mode == 'newEleve' || mode == 'editEleve'">
     <!-- <form action="?op=update_eleve" method="post"> -->
-    <label v-if="mode == 'newEleve'"><input type="checkbox" v-model="multipleEleves">
+    <label v-if="mode == 'newEleve'"><input type="checkbox" v-model="multipleEleves" v-on:change="markElevesAction('toggle-multiple-add', multipleEleves)">
       {{multipleEleves ? "Plusieurs élèves" : "Elève par élève"}}</label>
     <div class="my-2">
       <label for="classe">Classe</label>
-      <input type="text" name="classe" id="classe" class="form-control" placeholder="classe" v-model="selectedEleve.classe">
+      <input type="text" name="classe" id="classe" class="form-control" placeholder="classe" v-model="selectedEleve.classe" v-on:input="markElevesAction('edit-field', 'classe', selectedEleve.id || '')">
     </div>
     <div class="my-2">
       <label for="nom_prenom">Nom &amp; prénom</label>
-      <input type="text" name="nom_prenom" id="nom_prenom" class="form-control" placeholder="Nom de l'élève" v-if="!multipleEleves" v-model="selectedEleve.nom_prenom">
-      <textarea rows="10" class="form-control" placeholder="Noms des élèves" v-if="multipleEleves" v-model="listeNomsEleves"></textarea>
+      <input type="text" name="nom_prenom" id="nom_prenom" class="form-control" placeholder="Nom de l'élève" v-if="!multipleEleves" v-model="selectedEleve.nom_prenom" v-on:input="markElevesAction('edit-field', 'nom_prenom', selectedEleve.id || '')">
+      <textarea rows="10" class="form-control" placeholder="Noms des élèves" v-if="multipleEleves" v-model="listeNomsEleves" v-on:input="markElevesAction('edit-multiple-names', selectedEleve.classe)"></textarea>
     </div>
     <div class="my-2">
       <button class="btn btn-primary" v-if="mode == 'editEleve'" v-on:click="onApplyEdit()">Mettre à jour</button>
@@ -87,11 +87,11 @@
     <h2><i class="fa-solid fa-school"></i> Ajout classe</h2>
     <div class="my-2">
       <label for="classe">Classe</label>
-      <input type="text" name="classe" id="classe" class="form-control" placeholder="classe" v-model="selectedClasse">
+      <input type="text" name="classe" id="classe" class="form-control" placeholder="classe" v-model="selectedClasse" v-on:input="markElevesAction('edit-new-class-name')">
     </div>
     <div class="my-2">
       <label for="eleves">Liste des élèves</label>
-      <textarea name="eleves" id="eleves" cols="30" rows="10" class="form-control" placeholder="liste des élèves" v-model="selectedEleves"></textarea>
+      <textarea name="eleves" id="eleves" cols="30" rows="10" class="form-control" placeholder="liste des élèves" v-model="selectedEleves" v-on:input="markElevesAction('edit-new-class-students', selectedClasse)"></textarea>
     </div>
     <div class="my-2">
       <button class="btn btn-primary" v-on:click="onApplyInsertClasse()">Ajouter</button>
