@@ -121,6 +121,140 @@ COMMIT;
 -- Dumped table `qcms` with 8 row(s)
 --
 
+-- Corrections vérifiées des questions et réponses
+UPDATE qcms
+SET questions = JSON_SET(
+    questions,
+    '$[3].enonce',
+    REPLACE(
+        REPLACE(
+            JSON_UNQUOTE(JSON_EXTRACT(questions, '$[3].enonce')),
+            'for k in range(len(ch)):',
+            'for i in range(len(ch)):'
+        ),
+        'print(k[i])',
+        'print(ch[i])'
+    )
+)
+WHERE id = 6;
+
+UPDATE qcms
+SET questions = JSON_SET(
+    questions,
+    '$[0].is_single', true,
+    '$[1].is_single', true,
+    '$[2].is_single', true,
+    '$[3].is_single', true,
+    '$[4].is_single', true,
+    '$[5].is_single', true,
+    '$[6].is_single', true,
+    '$[7].is_single', true,
+    '$[8].is_single', true,
+    '$[9].is_single', true
+)
+WHERE id = 23;
+
+UPDATE qcms
+SET reponses = '1C2B3C4A5B6A7D8D9E10E'
+WHERE id = 23;
+
+UPDATE qcms
+SET questions = JSON_SET(
+    questions,
+    '$[1].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[1].enonce')),
+        '<b>Quel est le type de la variable <code>c</code></b>',
+        '<b>Quelle est la valeur de la variable <code>c</code> ?</b>'
+    ),
+    '$[2].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[2].enonce')),
+        '<b>Quel est le type de la variable <code>c</code></b>',
+        '<b>Quelle est la valeur de la variable <code>c</code> ?</b>'
+    ),
+    '$[3].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[3].enonce')),
+        '<b>Quel est le type de la variable <code>c</code></b>',
+        '<b>Quelle est la valeur de la variable <code>c</code> ?</b>'
+    ),
+    '$[5].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[5].enonce')),
+        '<b>Quel est le type de la variable <code>c</code></b>',
+        '<b>Quelle est la valeur de la variable <code>c</code> ?</b>'
+    ),
+    '$[6].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[6].enonce')),
+        '<b>Quel est le type de la variable <code>b</code></b>',
+        '<b>Quelle est la valeur de la variable <code>b</code> ?</b>'
+    ),
+    '$[8].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[8].enonce')),
+        'c = a[:b]',
+        'c = a[b:]'
+    ),
+    '$[10].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[10].enonce')),
+        'c = a[12:b]',
+        'c = a[4:b]'
+    ),
+    '$[10].propositions', JSON_ARRAY('7', '9', '10', '11'),
+    '$[11].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[11].enonce')),
+        'Quelle est la valeur à affecter à la variable <code>b</code> pour trouver le mot ',
+        'Quelle partie de la variable <code>a</code> faut-il extraire pour obtenir le texte '
+    ),
+    '$[19].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[19].enonce')),
+        'labeure',
+        'laboure'
+    ),
+    '$[20].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[20].enonce')),
+        'labeure',
+        'laboure'
+    ),
+    '$[21].enonce',
+    REPLACE(
+        JSON_UNQUOTE(JSON_EXTRACT(questions, '$[21].enonce')),
+        'labeure',
+        'laboure'
+    )
+)
+WHERE id = 26;
+
+UPDATE qcms
+SET questions = JSON_SET(
+    JSON_SET(
+        JSON_SET(
+            questions,
+            '$[6].enonce',
+            REPLACE(
+                JSON_UNQUOTE(JSON_EXTRACT(questions, '$[6].enonce')),
+                'ch[aléa(0, Long(ch) - 1)] + ch1',
+                'ch1 + ch[aléa(0, Long(ch) - 1)]'
+            )
+        ),
+        '$[14].propositions[3]', '246415'
+    ),
+    '$[16].propositions', JSON_ARRAY('037 148 259', '103 107 110', '730 841 952')
+)
+WHERE id = 27;
+
+UPDATE qcms
+SET reponses = REPLACE(reponses, '17D', '17C')
+WHERE id = 27;
+
+COMMIT;
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 /*!40101 SET AUTOCOMMIT=@OLD_AUTOCOMMIT */;
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

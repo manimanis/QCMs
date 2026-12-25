@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 
 <head>
   <meta charset="UTF-8">
@@ -20,99 +20,196 @@
       <div class="collapse navbar-collapse" id="aside_navbar"></div>
     </nav>
   </aside>
-  <main class="container my-4">
+  <main class="container my-4 qcm-page">
     <article>
       <div id="qcm">
+        <header class="qcm-page-intro">
+          <p class="qcm-eyebrow mb-1">Espace élève</p>
+          <h1>Votre QCM, à votre rythme</h1>
+          <p class="qcm-page-subtitle mb-0">Consultez votre évaluation et suivez votre progression, étape après étape.</p>
+        </header>
+        <div v-if="loading" class="alert alert-info" role="status" aria-live="polite">Chargement du QCM…</div>
+        <div v-if="error_message && !loaded && !is_sent" class="alert alert-danger" role="alert" aria-live="assertive">
+          {{error_message}}
+          <ul v-if="errors.length > 0" class="mb-0 mt-2">
+            <li v-for="error in errors">{{error}}</li>
+          </ul>
+        </div>
         <div v-if="!loaded">
-          <label for="qcm-id">Indiquer le numéro du QCM</label>
-          <input type="number" min="0" max="999" v-model="id" v-on:keyup.enter="loadQcm()">
-          <button class="btn btn-success" v-on:click="loadQcm()">Ouvrir...</button>
+          <section class="card qcm-start-card" aria-labelledby="qcm-start-title">
+            <div class="card-body">
+              <span class="qcm-start-icon" aria-hidden="true">↗</span>
+              <p class="qcm-eyebrow mb-1">Pour commencer</p>
+              <h2 id="qcm-start-title">Ouvrir une évaluation</h2>
+              <p class="text-muted">Saisissez le numéro communiqué par votre enseignant.</p>
+              <div class="qcm-start-form">
+                <div>
+                  <label for="qcm-id">Numéro du QCM</label>
+                  <input type="number" class="form-control" id="qcm-id" min="0" max="999" v-model="id"
+                    v-on:input="window.markActionFragment('qcm', 'edit-qcm-id', id)"
+                    v-on:keyup.enter="loadQcm()" aria-describedby="qcm-id-help">
+                  <small id="qcm-id-help" class="form-text text-muted">Un numéro entre 0 et 999.</small>
+                </div>
+                <button class="btn btn-primary qcm-open-button" v-on:click="loadQcm()" v-bind:disabled="loading">
+                  {{loading ? "Chargement…" : "Ouvrir le QCM"}}
+                </button>
+              </div>
+            </div>
+          </section>
         </div>
         <div v-if="loaded">
-          <div class="mt-2 mb-4">
-            <div>Nombre d'élèves
-              <label><input type="radio" v-model="nbre_eleves" value="1"> Un élève</label>
-              <label><input type="radio" v-model="nbre_eleves" value="2"> Deux élèves</label>
-            </div>
-            <div class="row">
-              <div class="col-6 my-2">
-                <label for="nom_prenom">Nom & Prénom{{nbre_eleves > 1 ? " (1e élève)" : ""}}</label>
-                <input id="nom_prenom" type="text" class="form-control" list="liste-eleves" placeholder="Nom & Prénom"
-                  v-model="nom_prenom">
-              </div>
-              <div class="col-6 my-2" v-if="nbre_eleves == 2">
-                <label for="nom_prenom1">Nom & Prénom (2e élève)</label>
-                <input id="nom_prenom1" type="text" class="form-control" list="liste-eleves"
-                  placeholder="Nom & Prénom 2ème élève" v-model="nom_prenom1">
-              </div>
-            </div>
-            <div
-              v-if="nom_prenom.length == 0 || (nbre_eleves && (nom_prenom1.length == 0 || nom_prenom == nom_prenom1))"
-              class="fst-italic text-danger"><small>Vous devez indiquer votre nom &
-                prénom pour pouvoir soumettre vos réponses.</small></div>
-            <datalist id="liste-eleves">
-              <option v-for="eleve in eleves" v-bind:value="eleve.nom_prenom"></option>
-            </datalist>
+          <div v-if="attemptResumed" class="alert alert-info" role="status" aria-live="polite">
+            Votre partie en cours a été restaurée. Vous pouvez continuer votre QCM.
           </div>
+          <section class="card qcm-identification mb-4" aria-labelledby="identification-title">
+            <div class="card-body">
+              <fieldset class="border-0 p-0 m-0">
+                <legend id="identification-title" class="h4">Qui passe le QCM ?</legend>
+                <p class="text-muted mb-3">Indiquez le nombre d’élèves puis leur nom complet.</p>
+                <p id="student-count-label" class="qcm-field-label mb-1">Nombre d'élèves</p>
+                <div class="qcm-student-count mb-2" role="radiogroup" aria-labelledby="student-count-label">
+                  <label for="one-student" class="qcm-choice-label">
+                    <input id="one-student" type="radio" name="student-count" v-model="nbre_eleves" value="1"
+                      v-on:change="onStudentCountChanged()">
+                    Un élève
+                  </label>
+                  <label for="two-students" class="qcm-choice-label">
+                    <input id="two-students" type="radio" name="student-count" v-model="nbre_eleves" value="2"
+                      v-on:change="onStudentCountChanged()">
+                    Deux élèves
+                  </label>
+                </div>
+              </fieldset>
+              <div class="row">
+                <div class="col-12 col-md-6 my-2">
+                  <label for="nom_prenom">Nom et prénom{{nbre_eleves == 2 ? " (1er élève)" : ""}}</label>
+                  <input id="nom_prenom" type="text" class="form-control" v-bind:class="{'is-invalid': showNameErrors && firstStudentNameError}"
+                    list="liste-eleves" autocomplete="name" placeholder="Nom et prénom" required
+                    v-bind:aria-invalid="showNameErrors && firstStudentNameError != ''"
+                    v-bind:aria-describedby="showNameErrors && firstStudentNameError ? 'first-student-name-error' : null"
+                    v-model="nom_prenom" v-on:input="onStudentNameInput(1)">
+                  <div v-if="showNameErrors && firstStudentNameError" id="first-student-name-error"
+                    class="invalid-feedback d-block" role="alert">{{firstStudentNameError}}</div>
+                </div>
+                <div class="col-12 col-md-6 my-2" v-if="nbre_eleves == 2">
+                  <label for="nom_prenom1">Nom et prénom (2e élève)</label>
+                  <input id="nom_prenom1" type="text" class="form-control" v-bind:class="{'is-invalid': showNameErrors && secondStudentNameError}"
+                    list="liste-eleves" autocomplete="off" placeholder="Nom et prénom du deuxième élève" required
+                    v-bind:aria-invalid="showNameErrors && secondStudentNameError != ''"
+                    v-bind:aria-describedby="showNameErrors && secondStudentNameError ? 'second-student-name-error' : null"
+                    v-model="nom_prenom1" v-on:input="onStudentNameInput(2)">
+                  <div v-if="showNameErrors && secondStudentNameError" id="second-student-name-error"
+                    class="invalid-feedback d-block" role="alert">{{secondStudentNameError}}</div>
+                </div>
+              </div>
+              <datalist id="liste-eleves">
+                <option v-for="eleve in eleves" v-bind:value="eleve.nom_prenom"></option>
+              </datalist>
+            </div>
+          </section>
 
-          <div class="my-2">
-            <label>
-              <input type="checkbox" v-model="oneByOne">
-              {{oneByOne ? "Question par question" : "Toutes les questions"}}
+          <div class="qcm-mode-toggle my-3">
+            <label for="one-by-one">
+              <input id="one-by-one" type="checkbox" v-model="oneByOne" v-on:change="onQuestionModeChanged()">
+              Afficher les questions une par une
             </label>
           </div>
 
-          <h5>QCM n°{{id}} - Classe : {{classe}}</h5>
-          <h2>{{titre}}</h2>
+          <section class="qcm-heading mb-4" aria-labelledby="qcm-title">
+            <p class="mb-1"><span>QCM n°{{id}}</span> <span aria-hidden="true">·</span> <span>Classe : {{classe}}</span></p>
+            <h2 id="qcm-title">{{titre}}</h2>
+            <div class="qcm-description" v-html="description"></div>
+          </section>
 
-          <div class="mt-2 mb-4" v-html="description"></div>
-
-          <div class="card my-3" v-for="question, idx in questions" v-if="!oneByOne || oneByOne && num_question == idx">
+          <div class="card qcm-question-card my-3" v-for="(question, idx) in questions" v-if="!oneByOne || num_question == idx"
+            v-bind:class="{'is-answered': isQuestionAnswered(idx)}">
             <div class="card-body">
-              <h3 class="card-title">Question n°{{idx+1}} / {{nbr_questions}}</h3>
-              <div class="question">
+              <fieldset class="qcm-question border-0 p-0 m-0" v-bind:aria-labelledby="'question-title-' + idx">
+                <legend v-bind:id="'question-title-' + idx" class="card-title h3">Question n°{{idx+1}} sur {{nbr_questions}}</legend>
+                <p class="qcm-question-status mb-3" v-bind:class="isQuestionAnswered(idx) ? 'is-answered' : 'is-unanswered'" aria-live="polite">
+                  <span aria-hidden="true">{{isQuestionAnswered(idx) ? '✓' : '○'}}</span>
+                  {{isQuestionAnswered(idx) ? 'Réponse renseignée' : 'Question à répondre'}}
+                </p>
+                <p v-if="oneByOne && question.is_single" class="text-muted mb-3">
+                  {{idx < nbr_questions - 1 ? "Choisissez une réponse pour passer automatiquement à la question suivante." : "Choisissez une réponse puis soumettez le QCM."}}
+                </p>
+                <p v-if="oneByOne && !question.is_single" class="text-muted mb-3">
+                  {{idx < nbr_questions - 1 ? "Sélectionnez toutes les réponses souhaitées, puis cliquez sur « Suivant »." : "Sélectionnez toutes les réponses souhaitées, puis soumettez le QCM."}}
+                </p>
                 <div class="enonce" v-html="question.enonce"></div>
-                <div class="propositions">
-                  <div class="proposition" v-for="proposition, idxprop in question.propositions">
-                    <label class="d-flex">
-                      <div><input v-bind:type="(question.is_single) ? 'radio' : 'checkbox'"
-                          v-bind:value="(question.num+1) + String.fromCharCode(proposition.propNum + 65)"
-                          v-model="rep_array[idx]"></div>
-                      <div class="mx-2" v-html="proposition.proposition"></div>
-                    </label>
-                  </div>
+                <div class="propositions mt-3">
+                  <label class="qcm-answer" v-for="(proposition, idxprop) in question.propositions"
+                    v-bind:for="'answer-' + idx + '-' + idxprop"
+                    v-bind:class="{'is-selected': isAnswerSelected(idx, proposition)}">
+                    <input class="form-check-input" v-bind:id="'answer-' + idx + '-' + idxprop"
+                      v-bind:type="question.is_single ? 'radio' : 'checkbox'"
+                      v-bind:name="'question-' + question.num"
+                      v-bind:value="(question.num+1) + String.fromCharCode(proposition.propNum + 65)"
+                      v-model="rep_array[idx]"
+                      v-on:change="onAnswerChanged(question.num + 1, String.fromCharCode(proposition.propNum + 65), idx)">
+                    <span class="qcm-answer-content" v-html="proposition.proposition"></span>
+                  </label>
                 </div>
-              </div>
+              </fieldset>
             </div>
           </div>
 
-          <div>
-            <small class="fst-italic fw-bold">Vous avez répondu à {{nbr_questions - nbr_questions_vides}} question(s)
-              parmi
-              {{nbr_questions}}.</small>
-            <progress v-bind:value="nbr_questions - nbr_questions_vides" v-bind:max="nbr_questions"
-              style="width: 200px;" class="mx-2"></progress>
-            <div v-if="nbr_questions_vides > 0" class="text-center fst-italic text-danger"><small>Répondre à toutes les
-                questions.</small></div>
-            <div class="d-flex justify-content-between">
-              <input type="button" value="Précédent" class="btn btn-primary" style="width: 130px;" v-if="oneByOne"
-                v-bind:disabled="num_question == 0" v-on:click="prevQuestion()">
-              <input type="button" value="Soumettre" class="btn btn-primary" style="width: 130px;"
-                v-bind:disabled="nbr_questions_vides > 0" v-on:click="submitAnswers()">
-              <input type="button" value="Suivant" class="btn btn-primary" style="width: 130px;" v-if="oneByOne"
-                v-bind:disabled="num_question == nbr_questions - 1" v-on:click="nextQuestion()">
+          <section class="qcm-progress-section" aria-labelledby="progress-title">
+            <h2 id="progress-title" class="h5">Votre progression</h2>
+            <p class="mb-1" aria-live="polite">Réponses renseignées : {{nbr_questions - nbr_questions_vides}} sur {{nbr_questions}}.</p>
+            <progress class="qcm-progress mb-3" v-bind:value="nbr_questions - nbr_questions_vides"
+              v-bind:max="nbr_questions" v-bind:aria-label="'Progression : ' + (nbr_questions - nbr_questions_vides) + ' réponses sur ' + nbr_questions"></progress>
+            <p v-if="nbr_questions_vides > 0" class="text-danger" role="status">Répondez à toutes les questions pour pouvoir soumettre le QCM.</p>
+            <div v-if="oneByOne" class="qcm-question-legend mb-2" aria-label="Légende des états des questions">
+              <span><span class="qcm-question-legend-mark is-answered" aria-hidden="true">✓</span>Réponse renseignée</span>
+              <span><span class="qcm-question-legend-mark is-unanswered" aria-hidden="true">○</span>À répondre</span>
+              <span><span class="qcm-question-legend-mark is-current" aria-hidden="true"></span>Question affichée</span>
             </div>
-          </div>
+            <nav v-if="oneByOne" class="qcm-question-nav mb-3" aria-label="Navigation entre les questions">
+              <button v-for="(question, idx) in questions" type="button" class="btn"
+                v-bind:class="{'is-current': num_question == idx, 'is-answered': isQuestionAnswered(idx)}"
+                v-bind:aria-current="num_question == idx ? 'step' : null"
+                v-bind:aria-label="'Aller à la question ' + (idx + 1) + (isQuestionAnswered(idx) ? ', réponse renseignée' : ', à répondre')"
+                v-on:click="gotoQuestion(idx)">
+                {{idx + 1}}<span v-if="isQuestionAnswered(idx)" class="qcm-question-nav-check" aria-hidden="true">✓</span>
+              </button>
+            </nav>
+            <div class="qcm-controls">
+              <button type="button" class="btn btn-outline-primary" v-if="oneByOne"
+                v-bind:disabled="num_question == 0" v-on:click="prevQuestion()">Précédent</button>
+              <button type="button" class="btn btn-primary" v-bind:disabled="is_submitting"
+                v-on:click="submitAnswers()">{{is_submitting ? "Envoi en cours…" : "Soumettre mes réponses"}}</button>
+              <button type="button" class="btn btn-outline-primary" v-if="oneByOne"
+                v-bind:disabled="num_question == nbr_questions - 1" v-on:click="nextQuestion()">Suivant</button>
+              <button type="button" class="btn btn-outline-danger" v-bind:disabled="is_submitting"
+                v-on:click="abandonQcm()">Abandonner le QCM</button>
+            </div>
+          </section>
         </div>
 
-        <div class="m-3">
-          <div v-if="is_sent" class="text-center">
-            <span v-if="errors.length == 0" class="badge bg-success text-center">{{error_message}}</span>
-            <span v-if="errors.length > 0" class="badge bg-danger text-center">{{error_message}}</span>
+        <div v-if="nameDialogOpen" class="qcm-dialog-backdrop">
+          <section id="qcm-name-dialog" class="qcm-name-dialog" role="dialog" aria-modal="true"
+            aria-labelledby="qcm-name-dialog-title" aria-describedby="qcm-name-dialog-description"
+            v-on:keydown.tab="trapNameDialogFocus">
+            <span class="qcm-dialog-icon" aria-hidden="true">!</span>
+            <p class="qcm-eyebrow mb-1">Avant de continuer</p>
+            <h2 id="qcm-name-dialog-title" tabindex="-1">Identité à compléter</h2>
+            <p id="qcm-name-dialog-description">Pour enregistrer vos réponses, indiquez le nom complet de chaque élève.</p>
+            <p class="qcm-dialog-error" role="alert">{{studentNameError}}</p>
+            <button type="button" class="btn btn-primary qcm-dialog-action" data-dialog-focus
+              v-on:click="focusStudentNameInput()">Compléter mon identité</button>
+            <p class="qcm-dialog-note mb-0">Votre progression est conservée pendant que vous complétez le formulaire.</p>
+          </section>
+        </div>
+
+        <div class="qcm-feedback mt-3" v-if="is_sent && error_message">
+          <div v-bind:class="is_success ? 'alert alert-success' : 'alert alert-danger'"
+            v-bind:role="is_success ? 'status' : 'alert'" aria-live="polite">
+            {{error_message}}
+            <ul v-if="errors.length > 0" class="mb-0 mt-2">
+              <li v-for="error in errors">{{error}}</li>
+            </ul>
           </div>
-          <ul v-if="is_sent && errors.length > 0" class="text-danger">
-            <li v-for="error in errors">{{error}}</li>
-          </ul>
         </div>
       </div>
 
@@ -128,6 +225,7 @@
   <script src="resources/js/bootstrap.min.js"></script>
   <script src="resources/js/highlight.pack.js"></script>
   <script src="resources/js/hljs.algorithm.js"></script>
+  <script src="resources/apps/action-fragments.js"></script>
   <script src="resources/js/vue.min.js"></script>
   <script src="resources/apps/qcm.js"></script>
 </body>

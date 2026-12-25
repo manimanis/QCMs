@@ -1,27 +1,22 @@
 <?php
-if (isset($_POST['classe'])) {
-    // print_r($_POST);
-    if ($_SESSION['classe'] != $_POST['classe']) {
+if (isset($_POST['classe']) && is_string($_POST['classe'])) {
+    if (($_SESSION['classe'] ?? null) !== $_POST['classe']) {
         $_SESSION['classe'] = $_POST['classe'];
-        $classe = $_POST['classe'];
         unset($_SESSION['qcm_id']);
         unset($_SESSION['startDate']);
         unset($_SESSION['endDate']);
     }
-    if ($_SESSION['qcm_id'] != $_POST['qcm_id']) {
+    if (isset($_POST['qcm_id']) && ($_SESSION['qcm_id'] ?? null) != $_POST['qcm_id']) {
         $_SESSION['qcm_id'] = $_POST['qcm_id'];
-        $qcm_id = $_POST['qcm_id'];
         unset($_SESSION['startDate']);
         unset($_SESSION['endDate']);
     }
-    if ($_SESSION['startDate'] != $_POST['start_date']) {
+    if (isset($_POST['start_date']) && ($_SESSION['startDate'] ?? null) !== $_POST['start_date']) {
         $_SESSION['startDate'] = $_POST['start_date'];
-        $startDate = $_POST['start_date'];
         unset($_SESSION['endDate']);
     }
-    if ($_SESSION['endDate'] != $_POST['end_date']) {
+    if (isset($_POST['end_date']) && ($_SESSION['endDate'] ?? null) !== $_POST['end_date']) {
         $_SESSION['endDate'] = $_POST['end_date'];
-        $endDate = $_POST['end_date'];
     }
 }
 
@@ -64,13 +59,20 @@ function getMarks($modelanswer, $useranswer)
 }
 
 $classes = listClasses($dbh);
-$classe = (isset($_SESSION['classe'])) ? $_SESSION['classe'] : reset($classes);
+$classe = (isset($_SESSION['classe']) && in_array($_SESSION['classe'], $classes, true)) ? $_SESSION['classe'] : reset($classes);
+if ($classe === false) {
+    echo "Aucune classe à afficher.";
+    return;
+}
 $qcms = listQcms($dbh, $classe);
 if (count($qcms) != 0) {
     $qcm_id = (isset($_SESSION['qcm_id'])) ? $_SESSION['qcm_id'] : reset($qcms)['id'];
+    if (!in_array($qcm_id, array_column($qcms, 'id'))) {
+        $qcm_id = reset($qcms)['id'];
+    }
     $dates = listDatesQcm($dbh, $qcm_id);
-    $startDate = (isset($_SESSION['startDate'])) ? $_SESSION['startDate'] : reset($dates);
-    $endDate = (isset($_SESSION['endDate'])) ? $_SESSION['endDate'] : end($dates);
+    $startDate = (isset($_SESSION['startDate']) && in_array($_SESSION['startDate'], $dates, true)) ? $_SESSION['startDate'] : (reset($dates) ?: '');
+    $endDate = (isset($_SESSION['endDate']) && in_array($_SESSION['endDate'], $dates, true)) ? $_SESSION['endDate'] : (end($dates) ?: '');
 
     $_SESSION['classe'] = $classe;
     $_SESSION['qcm_id'] = $qcm_id;
@@ -93,7 +95,13 @@ if (count($qcms) != 0) {
 [date_rep] => 2022-02-12 19:24:45 
 [ip_addr] => 127.0.0.1 
 [reponse] => 1A2A3A4A5A6A7A8A9A10A )
-*/
+    */
+} else {
+    $qcm_id = '';
+    $dates = [];
+    $startDate = '';
+    $endDate = '';
+    $answers = [];
 }
 ?>
 <form method="post">
@@ -137,7 +145,7 @@ if (count($qcms) != 0) {
 <?php
 if (count($qcms) == 0) {
     echo "Aucun QCM à afficher pour la classe $classe.";
-    exit();
+    return;
 }
 $modelanswer = splitAnswer($selected_qcm['reponses']);
 

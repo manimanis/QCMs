@@ -14,6 +14,10 @@ const app_rep = new Vue({
     this.fetchReponse();
   },
   methods: {
+    onCancelAjouter: function () {
+      const fragment = window.markActionFragment('reponses', 'close-answer', this.params.ans_id || '');
+      window.location.href = 'admin.php?op=reponses' + fragment;
+    },
     readParams: function () {
       this.params = {};
       if (window.location.search != "") {

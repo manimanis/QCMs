@@ -64,6 +64,18 @@ const app_rep = new Vue({
     this.fetchClasses();
   },
   methods: {
+    markResponseAction: function (action) {
+      const context = Array.prototype.slice.call(arguments, 1);
+      const qcm = this.qcmsTitles[this.curQcm];
+      if (qcm) {
+        context.push(qcm.id);
+      }
+      const classe = this.classes[this.curClasse];
+      if (classe) {
+        context.push(classe);
+      }
+      return window.markActionFragment.apply(window, ['reponses', action].concat(context));
+    },
     fetchClasses: function () {
       return fetch(`adminindex.php?op=classes`)
         .then(response => response.json())
@@ -166,6 +178,7 @@ const app_rep = new Vue({
       if (col.direction == 0) col.direction = 1;
       else if (col.direction == 1) col.direction = -1;
       else col.direction = 0;
+      this.markResponseAction('sort', column, col.direction);
 
       this.visibleAnswers.sort((aa, ab) => {
         for (let col of this.sortColumns) {
@@ -201,6 +214,7 @@ const app_rep = new Vue({
     },
     showStatisticsClicked: function () {
       this.showStatistics = !this.showStatistics;
+      this.markResponseAction(this.showStatistics ? 'show-statistics' : 'hide-statistics');
       // this.badAnswersCount = this.qcm.reponses.map((_, idx) => { return { question: idx + 1, count: 0 }; });
       this.badAnswersCount = Array(this.qcm.nbr_questions).fill(null)
         .map((_, idx) => { return { question: idx + 1, count: 0 } });

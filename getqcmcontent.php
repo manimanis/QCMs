@@ -1,5 +1,7 @@
 <?php
 require_once 'dbconnect.php';
+require_once 'db/qcms.php';
+header('Content-Type: application/json; charset=utf-8');
 
 $default_response = [
     'id' => -1,
@@ -22,13 +24,6 @@ if (!isset($_GET["qcm_id"])) {
     die();
 }
 
-$errors = [];
-// try {
-//     $dbh = new PDO("mysql:dbname={$base};host=$host", $user, $pass);
-// } catch (PDOException $e) {
-//     $errors[] = "Connexion impossible : " . $e->getMessage();
-// }
-
 $qcm_id = intval($_GET['qcm_id']);
 $stmt = $dbh->prepare("SELECT id, classe, titre, `description`, questions 
 FROM qcms 
@@ -36,8 +31,11 @@ WHERE id = :qcm_id");
 $stmt->execute([':qcm_id' => $qcm_id]);
 $qcm = $stmt->fetch(PDO::FETCH_ASSOC);
 if (!$qcm) {
-    $qcm = $default_response;
+    http_response_code(404);
+    echo json_encode(['isok' => false, 'error' => 'QCM introuvable.']);
+    exit();
 }
+$qcm = sanitizeQcmRecord($qcm);
 
 $stmt = $dbh->prepare("SELECT * FROM eleves_classes WHERE classe = :classe ORDER BY nom_prenom");
 $stmt->execute([':classe' => $qcm['classe']]);
