@@ -253,6 +253,72 @@ UPDATE qcms
 SET reponses = REPLACE(reponses, '17D', '17C')
 WHERE id = 27;
 
+-- QCM avancé HTML5 et CSS3 pour la nouvelle classe 3STI
+INSERT INTO `qcms` (`id`, `classe`, `titre`, `description`, `nbr_questions`, `questions`, `reponses`) VALUES (
+  29,
+  '3STI',
+  'HTML5 et CSS3 — niveau avancé',
+  'QCM de 10 questions avancées sur les balises HTML5 et les propriétés CSS3 du programme.',
+  10,
+  CONCAT(
+    '[',
+    '{"enonce":"<p>Dans <code>&lt;main&gt;&lt;section&gt;&lt;h2&gt;Actualités&lt;/h2&gt;&lt;article&gt;...&lt;/article&gt;&lt;/section&gt;&lt;/main&gt;</code>, quel élément convient au bloc autonome qui pourrait être repris indépendamment ?</p>","is_single":true,"propositions":["<code>&lt;section&gt;</code>","<code>&lt;article&gt;</code>","<code>&lt;aside&gt;</code>","<code>&lt;div&gt;</code>"]}',
+    ',',
+    '{"enonce":"<p>Quel élément HTML donne un titre ou une légende au tableau lui-même, plutôt qu’à une figure qui le contient ?</p>","is_single":true,"propositions":["<code>&lt;figcaption&gt;</code>","<code>&lt;thead&gt;</code>","<code>&lt;caption&gt;</code>","<code>&lt;th&gt;</code>"]}',
+    ',',
+    '{"enonce":"<p>Une liste contient trois éléments et est écrite <code>&lt;ol start=4 reversed&gt;</code>. Quels numéros sont affichés dans l’ordre ?</p>","is_single":true,"propositions":["4, 3, 2","1, 2, 3","4, 5, 6","3, 2, 1"]}',
+    ',',
+    '{"enonce":"<p>Quelle paire de balises regroupe sémantiquement des champs de formulaire liés et fournit un titre à ce groupe ?</p>","is_single":true,"propositions":["<code>&lt;div&gt;</code> et <code>&lt;caption&gt;</code>","<code>&lt;form&gt;</code> et <code>&lt;summary&gt;</code>","<code>&lt;label&gt;</code> et <code>&lt;output&gt;</code>","<code>&lt;fieldset&gt;</code> et <code>&lt;legend&gt;</code>"]}',
+    ',',
+    '{"enonce":"<p>Quelle structure associe correctement un champ de saisie à une liste de suggestions prédéfinies ?</p>","is_single":true,"propositions":["<code>&lt;select list=ville&gt;</code> avec <code>&lt;option&gt;</code>","<code>&lt;input list=ville&gt;</code> avec <code>&lt;datalist id=ville&gt;</code> et ses <code>&lt;option&gt;</code>","<code>&lt;textarea&gt;</code> avec <code>&lt;datalist&gt;</code>","<code>&lt;input&gt;</code> avec <code>&lt;output&gt;</code>"]}',
+    ',',
+    '{"enonce":"<p>Quel balisage permet au navigateur de choisir entre plusieurs fichiers vidéo selon leur format, tout en affichant les commandes de lecture ?</p>","is_single":true,"propositions":["<code>&lt;source controls&gt;</code> contenant plusieurs <code>&lt;video&gt;</code>","<code>&lt;video type=video/webm&gt;</code> avec plusieurs attributs <code>src</code>","<code>&lt;video controls&gt;</code> contenant plusieurs <code>&lt;source src=... type=...&gt;</code>","<code>&lt;audio controls&gt;</code> contenant plusieurs <code>&lt;source&gt;</code>"]}',
+    ',',
+    '{"enonce":"<p>On veut cibler les paragraphes ayant la classe <code>alerte</code>, sans cibler les autres éléments qui portent cette classe. Quel sélecteur convient ?</p>","is_single":true,"propositions":["<code>p.alerte</code>","<code>p .alerte</code>","<code>.alerte</code>","<code>#alerte</code>"]}',
+    ',',
+    '{"enonce":"<p>Avec le modèle de boîte CSS par défaut, un élément a <code>width: 240px</code>, <code>padding: 12px</code> et <code>border: 3px solid</code>. Quelle est sa largeur bordures comprises, sans compter les marges ?</p>","is_single":true,"propositions":["294 px","286 px","264 px","270 px"]}',
+    ',',
+    '{"enonce":"<p>Un élément a <code>visibility: hidden</code> et un autre <code>display: none</code>. Quelle affirmation est exacte ?</p>","is_single":true,"propositions":["Les deux éléments disparaissent et aucun ne réserve d’espace.","Le premier reste dans la mise en page sans être visible ; le second ne réserve pas d’espace.","Le premier ne réserve pas d’espace ; le second reste visible.","Les deux éléments restent visibles, mais ne reçoivent plus les clics."]}',
+    ',',
+    '{"enonce":"<p>Une règle applique <code>transition: transform 300ms</code> à une carte, et <code>transform: scale(1.1)</code> dans son état <code>:hover</code>. Quel effet obtient-on ?</p>","is_single":true,"propositions":["La carte tourne de 300 degrés au chargement.","La carte s’agrandit instantanément au survol, sans effet au retour.","La transformation d’agrandissement et son retour se font progressivement sur 300 ms.","La propriété <code>transform</code> est ignorée tant qu’une animation <code>@keyframes</code> n’est pas déclarée."]}',
+    ']'
+  ),
+  '1B2C3A4D5B6C7A8D9B10C'
+);
+
+-- QCM débutant JavaScript pour la classe 3STI
+INSERT INTO `qcms` (`id`, `classe`, `titre`, `description`, `nbr_questions`, `questions`, `reponses`) VALUES (
+  30,
+  '3STI',
+  'JavaScript — niveau débutant',
+  'QCM de 10 questions sur les bases de JavaScript, en complément des notions déjà étudiées.',
+  10,
+  CONCAT(
+    '[',
+    '{"enonce":"<p>Quel symbole commence un commentaire JavaScript sur une seule ligne ?</p>","is_single":true,"propositions":["<code>//</code>","<code>&lt;!--</code>","<code>#</code>","<code>/**</code>"]}',
+    ',',
+    '{"enonce":"<p>Quelle déclaration permet de réaffecter une variable après sa déclaration ?</p>","is_single":true,"propositions":["<code>const</code>","<code>let</code>","<code>return</code>","<code>class</code>"]}',
+    ',',
+    '{"enonce":"<p>Après son initialisation, que signifie qu’une variable est déclarée avec <code>const</code> ?</p>","is_single":true,"propositions":["Elle est automatiquement supprimée après son utilisation.","Elle ne peut pas être réaffectée.","Elle ne peut contenir que des nombres.","Elle devient une fonction."]}',
+    ',',
+    '{"enonce":"<p>Quelle est la valeur de <code>&quot;Bon&quot; + &quot;jour&quot;</code> ?</p>","is_single":true,"propositions":["<code>Bonjour</code>","<code>Bon jour</code>","<code>jourBon</code>","Une erreur"]}',
+    ',',
+    '{"enonce":"<p>Que vaut le reste de la division <code>17 % 5</code> ?</p>","is_single":true,"propositions":["<code>3</code>","<code>2</code>","<code>12</code>","<code>1</code>"]}',
+    ',',
+    '{"enonce":"<p>Quelle est la valeur de l’expression <code>5 === &quot;5&quot;</code> ?</p>","is_single":true,"propositions":["<code>true</code>","<code>false</code>","<code>5</code>","Une erreur"]}',
+    ',',
+    '{"enonce":"<p>Que signifie l’opérateur logique <code>&amp;&amp;</code> ?</p>","is_single":true,"propositions":["Au moins une condition doit être vraie.","Aucune condition ne doit être vraie.","Les deux conditions doivent être vraies.","Il inverse la valeur d’une condition."]}',
+    ',',
+    '{"enonce":"<p>Dans un tableau JavaScript, quel est l’indice du premier élément ?</p>","is_single":true,"propositions":["<code>0</code>","<code>1</code>","<code>-1</code>","<code>length</code>"]}',
+    ',',
+    '{"enonce":"<p>Que donne <code>fruits.length</code> pour un tableau nommé <code>fruits</code> ?</p>","is_single":true,"propositions":["L’indice du dernier élément.","Le premier élément du tableau.","Le nombre de caractères du nom <code>fruits</code>.","Le nombre d’éléments du tableau."]}',
+    ',',
+    '{"enonce":"<p>Où le navigateur affiche-t-il le message envoyé avec <code>console.log(&quot;Bonjour&quot;)</code> ?</p>","is_single":true,"propositions":["Directement dans la page web.","Dans une boîte de dialogue.","Dans la console de développement.","Dans la barre d’adresse."]}',
+    ']'
+  ),
+  '1A2B3B4A5B6B7C8A9D10C'
+);
+
 COMMIT;
 
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
